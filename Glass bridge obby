@@ -1,0 +1,200 @@
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+
+local player = Players.LocalPlayer
+
+-- // GUI CREATION //
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "GlassBridgePatcher"
+ScreenGui.ResetOnSpawn = false
+
+-- Security check for where to place the GUI
+if gethui then
+    ScreenGui.Parent = gethui()
+elseif game:GetService("CoreGui") then
+    ScreenGui.Parent = game:GetService("CoreGui")
+else
+    ScreenGui.Parent = player:WaitForChild("PlayerGui")
+end
+
+local Frame = Instance.new("Frame")
+Frame.Size = UDim2.new(0, 200, 0, 170)
+Frame.Position = UDim2.new(0.5, -100, 0.5, -80)
+Frame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+Frame.BorderSizePixel = 0
+Frame.Parent = ScreenGui
+
+local UICorner = Instance.new("UICorner")
+UICorner.CornerRadius = UDim.new(0, 12)
+UICorner.Parent = Frame
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 0, 30)
+Title.Position = UDim2.new(0, 0, 0, 5)
+Title.Text = "🛡️ Glass Patcher"
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 16
+Title.BackgroundTransparency = 1
+Title.Parent = Frame
+
+-- SCAN BUTTON
+local ScanBtn = Instance.new("TextButton")
+ScanBtn.Size = UDim2.new(0.85, 0, 0, 35)
+ScanBtn.Position = UDim2.new(0.075, 0, 0.25, 0)
+ScanBtn.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+ScanBtn.Text = "SPAWN PLATFORMS"
+ScanBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+ScanBtn.Font = Enum.Font.GothamBlack
+ScanBtn.TextSize = 14
+ScanBtn.Parent = Frame
+
+local ScanCorner = Instance.new("UICorner")
+ScanCorner.CornerRadius = UDim.new(0, 8)
+ScanCorner.Parent = ScanBtn
+
+-- CLEAR BUTTON (Changed from Invert to Clear for better utility)
+local ClearBtn = Instance.new("TextButton")
+ClearBtn.Size = UDim2.new(0.85, 0, 0, 35)
+ClearBtn.Position = UDim2.new(0.075, 0, 0.55, 0)
+ClearBtn.BackgroundColor3 = Color3.fromRGB(255, 50, 50)
+ClearBtn.Text = "CLEAR PARTS"
+ClearBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+ClearBtn.Font = Enum.Font.GothamBold
+ClearBtn.TextSize = 14
+ClearBtn.Parent = Frame
+
+local ClearCorner = Instance.new("UICorner")
+ClearCorner.CornerRadius = UDim.new(0, 8)
+ClearCorner.Parent = ClearBtn
+
+local StatusLbl = Instance.new("TextLabel")
+StatusLbl.Size = UDim2.new(1, 0, 0, 20)
+StatusLbl.Position = UDim2.new(0, 0, 0.85, 0)
+StatusLbl.Text = "Ready"
+StatusLbl.TextColor3 = Color3.fromRGB(150, 150, 150)
+StatusLbl.Font = Enum.Font.Gotham
+StatusLbl.TextSize = 12
+StatusLbl.BackgroundTransparency = 1
+StatusLbl.Parent = Frame
+
+-- // MOBILE & PC DRAG LOGIC //
+local dragging, dragInput, dragStart, startPos
+
+local function update(input)
+    local delta = input.Position - dragStart
+    Frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+end
+
+Frame.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = Frame.Position
+        
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
+        end)
+    end
+end)
+
+Frame.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+        dragInput = input
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if input == dragInput and dragging then
+        update(input)
+    end
+end)
+
+-- // GLASS CHECKER LOGIC //
+
+local spawnedParts = {} -- Table to keep track of parts we created
+
+local function clearOldParts()
+    for _, part in pairs(spawnedParts) do
+        if part then part:Destroy() end
+    end
+    table.clear(spawnedParts)
+    StatusLbl.Text = "Cleared."
+end
+
+local function scanAndPatch()
+    clearOldParts() -- Delete old parts before making new ones
+    StatusLbl.Text = "Scanning..."
+    
+    local found = 0
+    
+    for _, obj in pairs(Workspace:GetDescendants()) do
+        if obj:IsA("Part") or obj:IsA("MeshPart") then
+            
+            -- Filter: Must be transparent (Glass usually is)
+            if obj.Transparency > 0 and obj.Transparency < 1 then
+                
+                -- Filter: Ignore huge parts (walls) and tiny parts
+                if obj.Size.Y < 5 and obj.Size.X > 2 and obj.Size.Z > 2 then
+                    
+                    local isSafe = false
+                    
+                    -- CHECK IF GLASS IS SAFE
+                    if obj.CanCollide == true then
+                        isSafe = true
+                    end
+
+                    -- If it has a TouchTransmitter (Kill Script), it is definitely NOT safe
+                    if obj:FindFirstChildOfClass("TouchTransmitter") then
+                        isSafe = false 
+                    end
+                    
+                    -- LOGIC:
+                    if isSafe then
+                        -- If it's safe, just color it green so we know
+                        obj.Color = Color3.fromRGB(0, 255, 0)
+                        obj.Transparency = 0.5
+                        obj.Material = Enum.Material.Neon
+                    else
+                        -- IF IT IS DEADLY: SPAWN A PART
+                        
+                        -- 1. Color the original glass red
+                        obj.Color = Color3.fromRGB(255, 0, 0)
+                        obj.Transparency = 0.8
+                        
+                        -- 2. Create the Safety Platform
+                        local safetyPart = Instance.new("Part")
+                        safetyPart.Name = "SafetyPatch"
+                        safetyPart.Size = obj.Size + Vector3.new(0, 0.2, 0) -- Make it slightly thicker
+                        safetyPart.CFrame = obj.CFrame -- Place it exactly where the glass is
+                        safetyPart.Anchored = true
+                        safetyPart.CanCollide = true -- THIS IS THE KEY: You can walk on it now
+                        safetyPart.Color = Color3.fromRGB(200, 50, 50) -- Dark Red to show it's a patch
+                        safetyPart.Material = Enum.Material.ForceField -- Cool visual effect
+                        safetyPart.Transparency = 0.4
+                        safetyPart.Parent = Workspace
+                        
+                        -- Add to table so we can delete it later
+                        table.insert(spawnedParts, safetyPart)
+                        found = found + 1
+                    end
+                end
+            end
+        end
+    end
+    StatusLbl.Text = "Patched " .. found .. " traps"
+end
+
+-- // BUTTON CONNECTIONS //
+
+ScanBtn.MouseButton1Click:Connect(function()
+    scanAndPatch()
+end)
+
+ClearBtn.MouseButton1Click:Connect(function()
+    clearOldParts()
+end)
